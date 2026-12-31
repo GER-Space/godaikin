@@ -25,11 +25,9 @@ from .const import (
     OPT_CLOUD_INTERVAL,
 )
 from .coordinator import DaikinLocalCoordinator
-from .mould_proof import MouldProof
-from .mould_proof import async_remove_store as async_remove_mould_proof_store
+from .mould_proof import MouldProof, async_remove_store as async_remove_mould_proof_store
 from .protocol import DaikinLocalUnit
-from .running_hours import RunningHours
-from .running_hours import async_remove_store as async_remove_running_hours_store
+from .running_hours import RunningHours, async_remove_store as async_remove_running_hours_store
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,

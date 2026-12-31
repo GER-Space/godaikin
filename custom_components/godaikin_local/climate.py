@@ -28,8 +28,6 @@ from .coordinator import DaikinLocalCoordinator
 from .entity import DaikinLocalEntity
 from .mould_proof import FanSettings
 from .protocol import (
-    FAN_AUTO,
-    FAN_LOW,
     F_FAN,
     F_MODE,
     F_ONOFF,
@@ -41,6 +39,8 @@ from .protocol import (
     F_TEMP,
     F_TURBO,
     F_UDLVR,
+    FAN_AUTO,
+    FAN_LOW,
     MODE_TO_VALUE,
     SWING_FULL,
     VALUE_TO_MODE,
@@ -193,9 +193,7 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
         if hvac_mode == HVACMode.OFF:
             await self._mould_proof.async_turn_off({F_ONOFF: 0})
             return
-        await self._mould_proof.async_turn_on(
-            {F_ONOFF: 1, F_MODE: MODE_TO_VALUE[MODE_FROM_HVAC[hvac_mode]]}
-        )
+        await self._mould_proof.async_turn_on({F_ONOFF: 1, F_MODE: MODE_TO_VALUE[MODE_FROM_HVAC[hvac_mode]]})
 
     async def async_turn_on(self) -> None:
         await self._mould_proof.async_turn_on({F_ONOFF: 1})

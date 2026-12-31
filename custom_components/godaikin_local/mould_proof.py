@@ -162,9 +162,8 @@ class MouldProof:
             state = self._coordinator.data or {}
             mode = to_int(state.get(F_MODE))
             running = to_int(state.get(F_ONOFF)) == 1
-            if not self.enabled or not running or mode not in WET_MODES:
-                await self._coordinator.async_set(payload)
-            elif not await self._async_begin(mode, payload):
+            dry = self.enabled and running
+            if not (dry and mode in WET_MODES and await self._async_begin(mode, payload)):
                 await self._coordinator.async_set(payload)
 
     async def async_set_fan(self, fan: dict[str, int], fan_mode: str) -> bool:
@@ -232,9 +231,7 @@ class MouldProof:
             self._cancel_timer = None
 
     @callback
-    def _schedule(
-        self, seconds: float, action: Callable[[datetime], Awaitable[None]] | None = None
-    ) -> None:
+    def _schedule(self, seconds: float, action: Callable[[datetime], Awaitable[None]] | None = None) -> None:
         self._clear_timer()
         self._cancel_timer = async_call_later(self._hass, max(0.0, seconds), action or self._async_timer)
 
