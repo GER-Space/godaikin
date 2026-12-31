@@ -39,8 +39,13 @@ def _running(hass: HomeAssistant) -> bool:
 
 
 @pytest.fixture
-async def drying(hass: HomeAssistant, setup_entry: MockConfigEntry, mock_unit: MagicMock) -> MagicMock:
-    """A unit that was cooling and is now in its fan run."""
+async def drying(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, setup_entry: MockConfigEntry, mock_unit: MagicMock
+) -> MagicMock:
+    """A unit that was cooling and is now in its fan run.
+
+    The clock is frozen first: a timer started on the real clock would be overdue on the frozen one.
+    """
     await _call(hass, SWITCH, "turn_on")
     await _call(hass, CLIMATE, "turn_off")
     mock_unit.async_set_status.assert_awaited_once_with(DRYING)
