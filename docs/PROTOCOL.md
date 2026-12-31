@@ -93,6 +93,9 @@ getStatus shows it. Observations worth knowing:
   not prove a 3-speed unit: V1.2.4 adapters with 5-speed handsets omit it locally too, and only the
   cloud shadow carries it. `protocol.is_five_speed()` therefore only detects 5-speed when the field is
   present; otherwise the detected capabilities or the *Fan speed steps* option decide.
+* The Coil clean program reports as ordinary cooling here (`Set_OnOff` 1, `Set_Mode` 1). Only the cloud
+  shadow shows it, as `Set_CoilCln` 1. Seen live 2026-12-31 on a V1.2.5d adapter (`Sta_CoilCln` was 0).
+* `Set_Ecoplus` is absent from the local document on the same adapter, also while the unit is on.
 * Numbers are sent and returned as JSON integers.
 
 ### 3.1 State vocabulary and value tables

@@ -7,6 +7,9 @@ the same command that powers the unit off.  This does not use a mould-proof func
 A shutdown from the remote or the app is only seen by the next poll, when the unit is already off.
 Drying it then means switching it back on, so that is a separate option.  Using the remote or the
 app during a cycle hands control back to the user.
+
+The unit's own Coil clean program looks like cooling on the LAN; only the cloud tells them apart.  With
+cloud sensors enabled, a shutdown that ends Coil clean does not start a run.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .cloud_coordinator import DaikinCloudCoordinator
 from .const import DEFAULT_MOULD_PROOF_MINUTES, DOMAIN, OPT_MOULD_PROOF_MINUTES, OPT_MOULD_PROOF_REMOTE
 from .coordinator import DaikinLocalCoordinator
 from .protocol import F_MODE, F_ONOFF, MODE_TO_VALUE, to_int
@@ -37,6 +41,7 @@ RETRY_SECONDS = 60
 MISMATCHES_BEFORE_END = 2
 # A shutdown noticed later than this (unit unreachable, power cut) no longer starts a run.
 REMOTE_OFF_MAX_AGE = timedelta(minutes=3)
+F_COIL_CLEAN = "Set_CoilCln"  # cloud shadow only
 WET_MODES = (MODE_TO_VALUE["cool"], MODE_TO_VALUE["dry"])
 
 
@@ -76,9 +81,18 @@ class Cycle:
 class MouldProof:
     """Owns the enabled flag and the running cycle of one unit."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: DaikinLocalCoordinator) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        coordinator: DaikinLocalCoordinator,
+        cloud: DaikinCloudCoordinator | None = None,
+    ) -> None:
         self._hass = hass
         self._coordinator = coordinator
+        self._cloud = cloud
+        self._cloud_seen: dict[str, Any] | None = None  # the last shadow looked at
+        self._coil_clean = False
         self._minutes = int(entry.options.get(OPT_MOULD_PROOF_MINUTES, DEFAULT_MOULD_PROOF_MINUTES))
         self._remote = bool(entry.options.get(OPT_MOULD_PROOF_REMOTE, False))
         self._store = _store(hass, entry.entry_id)
@@ -162,7 +176,8 @@ class MouldProof:
             state = self._coordinator.data or {}
             mode = to_int(state.get(F_MODE))
             running = to_int(state.get(F_ONOFF)) == 1
-            dry = self.enabled and running
+            self._track_coil_clean(state)
+            dry = self.enabled and running and not self._coil_clean
             if not (dry and mode in WET_MODES and await self._async_begin(mode, payload)):
                 await self._coordinator.async_set(payload)
 
@@ -275,6 +290,7 @@ class MouldProof:
             return
         if not self._coordinator.last_update_success:
             return
+        self._track_coil_clean(self._coordinator.data or {})
         if self.cycle is None:
             self._watch_for_remote_off(self._coordinator.data or {})
             return
@@ -289,13 +305,30 @@ class MouldProof:
             self._schedule(0)
 
     @callback
+    def _track_coil_clean(self, state: dict[str, Any]) -> None:
+        """Remember that the running unit is in Coil clean until it stops or the cloud says otherwise.
+
+        Each shadow counts once: it can be many minutes old, and must not mark a later cooling session.
+        """
+        running = to_int(state.get(F_ONOFF)) == 1
+        if not running:
+            self._coil_clean = False
+        shadow = self._cloud.data if self._cloud is not None else None
+        if shadow is None or shadow is self._cloud_seen:
+            return
+        self._cloud_seen = shadow
+        if running and to_int(shadow.get(F_ONOFF)) == 1:
+            self._coil_clean = to_int(shadow.get(F_COIL_CLEAN)) == 1
+
+    @callback
     def _watch_for_remote_off(self, state: dict[str, Any]) -> None:
         now = dt_util.utcnow()
         last, self._last_wet = self._last_wet, None
         running = to_int(state.get(F_ONOFF))
         mode = to_int(state.get(F_MODE))
         if running == 1 and mode in WET_MODES:
-            self._last_wet = (mode, now)
+            if not self._coil_clean:
+                self._last_wet = (mode, now)
         elif running == 0 and last is not None and self.enabled and self._remote:
             wet_mode, seen = last
             if now - seen > REMOTE_OFF_MAX_AGE:

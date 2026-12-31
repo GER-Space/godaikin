@@ -12,9 +12,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.godaikin_local.const import OPT_MOULD_PROOF_MINUTES, OPT_MOULD_PROOF_REMOTE
+from custom_components.godaikin_local.const import (
+    CONF_CLOUD_REFRESH_TOKEN,
+    CONF_CLOUD_SUBJECT,
+    OPT_CLOUD,
+    OPT_MOULD_PROOF_MINUTES,
+    OPT_MOULD_PROOF_REMOTE,
+)
 from custom_components.godaikin_local.mould_proof import RETRY_SECONDS
 from custom_components.godaikin_local.protocol import DaikinLocalError
+
+from .conftest import CLOUD_SHADOW, SUBJECT, THING
 
 CLIMATE = "climate.office_ac"
 SWITCH = "switch.office_ac_mould_proof"
@@ -367,3 +375,63 @@ async def test_remote_off_ignored_by_default(
     status["Set_OnOff"] = 0
     await _poll(hass, freezer)
     mock_unit.async_set_status.assert_not_awaited()
+
+
+@pytest.fixture
+async def coil_clean_entry(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    config_entry: MockConfigEntry,
+    mock_unit: MagicMock,
+    mock_cloud_api: MagicMock,
+) -> MockConfigEntry:
+    """A unit in Coil clean, with cloud sensors and drying after a remote shutdown enabled."""
+    _set_shadow(mock_cloud_api, Set_OnOff=1, Set_CoilCln=1)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        data={**config_entry.data, CONF_CLOUD_REFRESH_TOKEN: "rt-1", CONF_CLOUD_SUBJECT: SUBJECT},
+        options={OPT_CLOUD: True, OPT_MOULD_PROOF_REMOTE: True},
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    await _call(hass, SWITCH, "turn_on")
+    await _poll(hass, freezer)
+    return config_entry
+
+
+def _set_shadow(api: MagicMock, **fields: int) -> None:
+    api.async_get_shadows.return_value = {THING: {**CLOUD_SHADOW, **fields}}
+
+
+@pytest.mark.usefixtures("coil_clean_entry")
+async def test_end_of_coil_clean_does_not_start_run(
+    hass: HomeAssistant, mock_unit: MagicMock, freezer: FrozenDateTimeFactory, status: dict[str, Any]
+) -> None:
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_not_awaited()
+
+    # Normal cooling before the next cloud poll: the old shadow no longer counts.
+    status["Set_OnOff"] = 1
+    await _poll(hass, freezer)
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_awaited_once_with(DRYING)
+
+
+@pytest.mark.usefixtures("coil_clean_entry")
+async def test_turning_off_coil_clean_from_home_assistant(hass: HomeAssistant, mock_unit: MagicMock) -> None:
+    await _call(hass, CLIMATE, "turn_off")
+    mock_unit.async_set_status.assert_awaited_once_with({"Set_OnOff": 0})
+    assert not _running(hass)
+
+
+@pytest.mark.usefixtures("coil_clean_entry")
+async def test_cooling_after_coil_clean_without_a_stop(
+    hass: HomeAssistant, mock_unit: MagicMock, mock_cloud_api: MagicMock, freezer: FrozenDateTimeFactory
+) -> None:
+    _set_shadow(mock_cloud_api, Set_OnOff=1, Set_CoilCln=0)
+    await _advance(hass, freezer, 11 * 60)
+    await _poll(hass, freezer)
+    await _call(hass, CLIMATE, "turn_off")
+    mock_unit.async_set_status.assert_awaited_once_with(DRYING)

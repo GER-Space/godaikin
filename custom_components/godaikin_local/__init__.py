@@ -74,7 +74,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
         # Cloud is optional: a failure here must not take the local control down.
         await cloud.async_refresh()
 
-    mould_proof = MouldProof(hass, entry, local)
+    mould_proof = MouldProof(hass, entry, local, cloud)
     await mould_proof.async_load()
 
     running_hours = RunningHours(hass, entry, local)

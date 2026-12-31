@@ -131,6 +131,10 @@ one command. This is done by Home Assistant and does not use a function of the u
   *Configure*. Home Assistant sees the shutdown at its next poll, so the unit stops and then switches
   itself back on in fan mode up to about 30 seconds later. This also happens after an off-timer.
   Turning it off again with the remote stops the run for good.
+- The unit's own *Coil clean* program looks like normal cooling on the local network. With *Cloud
+  sensors* enabled, Home Assistant recognises it and does not start a run when it ends. It can take one
+  cloud poll (10 minutes by default) to notice, so a program stopped earlier than that may still start
+  a run. Without cloud sensors, Coil clean cannot be recognised.
 - A run survives a restart of Home Assistant. If the unit cannot be reached at the end, Home
   Assistant retries every minute.
 
