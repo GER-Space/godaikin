@@ -25,7 +25,7 @@ the rule-by-rule status is in [`quality_scale.yaml`](custom_components/godaikin_
 
 | Works | Notes |
 |---|---|
-| ✅ Daikin split units paired with the GO DAIKIN app via the Daikin Wi‑Fi adapter (module MAC prefixes `38:E7:C0`, `A8:16:9D`), adapter firmware V1.2.x | Verified on two units |
+| ✅ Daikin split units paired with the GO DAIKIN app via the Daikin Wi‑Fi adapter (module MAC prefixes `38:E7:C0`, `A8:16:9D`), adapter firmware V1.2.x | Verified on two units. Units with the prefix `08:9B:27` answer local discovery; control is not verified yet |
 | ✅ 3‑speed and 5‑speed handset variants | Five-speed readback verified on a V1.2.4 adapter with cloud polling enabled |
 | ❌ Daikin purifiers / humidifiers in the same app ("GPF" units) | Different, unauthenticated HTTP protocol; see PROTOCOL.md §5 |
 | ❌ Daikin units from other regions (Onecta, Daikin Smart AC, BRP069/BRP072 adapters) | Different apps and protocols; use the core `daikin` integration or Faikin |
@@ -46,6 +46,8 @@ the rule-by-rule status is in [`quality_scale.yaml`](custom_components/godaikin_
 | `select` Louver position | Fixed vertical louver positions 1–5, off, or swing |
 | `switch` Ioniser | The unit's ioniser / streamer |
 | `switch` Mould-proof | Dry the unit with the fan after cooling (see *Mould-proof*) |
+| `sensor` Running hours | Time the unit has been on, including mould-proof runs, for a filter cleaning reminder. Home Assistant adds it up, so time while it is stopped or cannot reach the unit is missing |
+| `button` Reset running hours | Sets the counter back to 0, for example after cleaning the filter |
 | `sensor` Firmware version | Adapter firmware (diagnostic) |
 | `sensor` Room / outdoor temperature, humidity, power, error code | Created only when the unit reports the field locally (adapter firmware V1.2.3 does not) |
 | Cloud sensors (opt-in) | Room, coil, outdoor and discharge temperatures, humidity, power, compressor frequency/runtime/state, DC bus voltage, error code, cloud connectivity, presence |

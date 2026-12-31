@@ -5,6 +5,7 @@
   "config_flow": true,
   "dependencies": [],
   "dhcp": [
+    { "macaddress": "089B27*" },
     { "macaddress": "38E7C0*" },
     { "macaddress": "A8169D*" }
   ],

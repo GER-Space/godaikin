@@ -219,6 +219,7 @@
       "power": { "name": "Power" },
       "error_code": { "name": "Error code" },
       "firmware_version": { "name": "Firmware version" },
+      "running_hours": { "name": "Running hours" },
       "cloud_room_temperature": { "name": "Room temperature" },
       "cloud_indoor_coil_temperature": { "name": "Indoor coil temperature" },
       "cloud_outdoor_temperature": { "name": "Outdoor temperature" },
@@ -230,6 +231,9 @@
       "cloud_compressor_runtime": { "name": "Compressor runtime" },
       "cloud_dc_bus_voltage": { "name": "DC bus voltage" },
       "cloud_error_code": { "name": "Error code" }
+    },
+    "button": {
+      "reset_running_hours": { "name": "Reset running hours" }
     },
     "binary_sensor": {
       "compressor": { "name": "Compressor" },

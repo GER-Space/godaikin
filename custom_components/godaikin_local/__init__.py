@@ -25,11 +25,15 @@ from .const import (
     OPT_CLOUD_INTERVAL,
 )
 from .coordinator import DaikinLocalCoordinator
-from .mould_proof import MouldProof, async_remove_store
+from .mould_proof import MouldProof
+from .mould_proof import async_remove_store as async_remove_mould_proof_store
 from .protocol import DaikinLocalUnit
+from .running_hours import RunningHours
+from .running_hours import async_remove_store as async_remove_running_hours_store
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.CLIMATE,
     Platform.SELECT,
     Platform.SENSOR,
@@ -41,6 +45,7 @@ PLATFORMS: list[Platform] = [
 class RuntimeData:
     local: DaikinLocalCoordinator
     mould_proof: MouldProof
+    running_hours: RunningHours
     cloud: DaikinCloudCoordinator | None = None
 
 
@@ -74,7 +79,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
     mould_proof = MouldProof(hass, entry, local)
     await mould_proof.async_load()
 
-    entry.runtime_data = RuntimeData(local=local, mould_proof=mould_proof, cloud=cloud)
+    running_hours = RunningHours(hass, entry, local)
+    await running_hours.async_load()
+    # Before the platforms, so that the sensor shows a total that includes the latest poll.
+    entry.async_on_unload(running_hours.async_start())
+
+    entry.runtime_data = RuntimeData(
+        local=local, mould_proof=mould_proof, running_hours=running_hours, cloud=cloud
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(mould_proof.async_start())
     # Options (features, cloud sensors) change entity shape: reload on change.
@@ -87,8 +99,12 @@ async def _async_options_updated(hass: HomeAssistant, entry: DaikinConfigEntry) 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.running_hours.async_save()
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> None:
-    await async_remove_store(hass, entry.entry_id)
+    await async_remove_mould_proof_store(hass, entry.entry_id)
+    await async_remove_running_hours_store(hass, entry.entry_id)

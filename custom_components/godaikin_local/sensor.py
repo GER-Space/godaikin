@@ -1,4 +1,4 @@
-"""Diagnostic sensors.  Only created for fields the unit actually reports (firmware V1.2.3 reports none)."""
+"""Sensors: running hours, and values the unit reports (locally, firmware V1.2.3 reports none)."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from .const import CONF_THING_NAME
 from .coordinator import DaikinLocalCoordinator
 from .entity import DaikinCloudEntity, DaikinLocalEntity
 from .protocol import F_ERROR, F_HUMIDITY, F_OUTDOOR_TEMP, F_POWER, F_ROOM_TEMP, F_VERSION, to_float
+from .running_hours import RunningHours
 
 # Coordinator-based platform: entity updates are serialised by the coordinator.
 PARALLEL_UPDATES = 0
@@ -169,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry, add: 
         for description in SENSORS
         if description.field in present
     ]
+    entities.append(DaikinRunningHoursSensor(coordinator, thing, entry.runtime_data.running_hours))
     if (cloud := entry.runtime_data.cloud) is not None:
         shadow = cloud.data or {}
         entities.extend(
@@ -194,6 +196,37 @@ class DaikinLocalSensor(DaikinLocalEntity, SensorEntity):
         if raw is None:
             return None
         return to_float(raw) if self.entity_description.numeric else str(raw)
+
+
+class DaikinRunningHoursSensor(DaikinLocalEntity, SensorEntity):
+    """On time added up by Home Assistant; reset it with the button."""
+
+    _attr_translation_key = "running_hours"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+
+    def __init__(
+        self, coordinator: DaikinLocalCoordinator, thing_name: str, running_hours: RunningHours
+    ) -> None:
+        super().__init__(coordinator, thing_name, "running_hours")
+        self._running_hours = running_hours
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._running_hours.on_reset = self.async_write_ha_state
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._running_hours.on_reset = None
+        await super().async_will_remove_from_hass()
+
+    @property
+    def available(self) -> bool:
+        return True  # the counter lives in Home Assistant, not in the unit
+
+    @property
+    def native_value(self) -> float:
+        return round(self._running_hours.hours, 1)
 
 
 class DaikinCloudSensor(DaikinCloudEntity, SensorEntity):
