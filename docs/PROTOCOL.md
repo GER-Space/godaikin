@@ -99,7 +99,10 @@ getStatus shows it. Observations worth knowing:
   local document too, but a local setStatus is acknowledged and applied. Verified live 2026-12-31 on a
   V1.2.5d adapter (FTKC25): the cloud shadow changed 0 -> 1, and after the next shutdown the unit ran its
   fan for about 30 minutes with the compressor off, while reporting `Set_OnOff` 0.
-* `Set_Ecoplus` is absent from the local document on the same adapter, also while the unit is on.
+* `Set_Ecoplus` (the app's eco+, supported when the shadow has `Ena_Ecoplus` 1) is absent from the local
+  document on the same adapter, also while the unit is on. A local setStatus of 1 and of 0 is acknowledged
+  and applied: verified live 2026-12-31 with the unit cooling, the app showed eco+ on, then off. The app
+  does not accept the setting while the unit is off.
 * Numbers are sent and returned as JSON integers.
 
 ### 3.1 State vocabulary and value tables

@@ -208,6 +208,9 @@
       "ioniser": {
         "name": "Ioniser"
       },
+      "eco": {
+        "name": "Eco+"
+      },
       "auto_coil_clean": {
         "name": "Automatic coil clean"
       },

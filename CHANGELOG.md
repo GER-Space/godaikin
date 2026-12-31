@@ -6,6 +6,7 @@
 - Added a **Mould-proof** switch (off by default). When on, turning the unit off from Home Assistant while it cools or dries first runs the fan at its lowest speed for an hour. The duration is adjustable under *Configure*.
 - Optionally (off by default), the run also starts after the remote or the app turned the unit off. The unit then switches itself back on in fan mode.
 - Mould-proof ignores the unit's own Coil clean program when **Cloud sensors** is enabled.
+- Added an **Eco+** switch for units that support it, available while the unit is on. It needs **Cloud sensors**.
 - Added an **Automatic coil clean** switch for units that can dry themselves after each shutdown. It needs **Cloud sensors**.
 - Added a **Running hours** sensor and a **Reset running hours** button, for a filter cleaning reminder.
 - Units whose Wi-Fi module address starts with `08:9B:27` are discovered automatically.

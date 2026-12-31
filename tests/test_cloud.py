@@ -519,3 +519,56 @@ async def test_auto_coil_clean_command_failure_keeps_state(
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call("switch", "turn_on", {"entity_id": AUTO_CLEAN}, blocking=True)
     assert hass.states.get(AUTO_CLEAN).state == "off"
+
+
+# ----- eco+: the same, but only while the unit is on -------------------------------------
+
+ECO = "switch.office_ac_eco"
+
+
+async def test_eco_switch(
+    hass: HomeAssistant,
+    mock_unit: MagicMock,
+    mock_cloud_api: MagicMock,
+    status: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    def shadow(value: int) -> dict[str, dict[str, Any]]:
+        return {THING: {**SHADOW, "Ena_Ecoplus": 1, "Set_Ecoplus": value}}
+
+    mock_cloud_api.async_get_shadows.return_value = shadow(0)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Office AC", data=CLOUD_DATA, options=CLOUD_OPTIONS, unique_id=THING
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(AUTO_CLEAN) is None
+    assert hass.states.get(ECO).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": ECO}, blocking=True)
+    mock_unit.async_set_status.assert_awaited_with({"Set_Ecoplus": 1})
+    assert hass.states.get(ECO).state == "on"
+
+    # Turned off elsewhere: the newer cloud reading wins.
+    await _cloud_poll(hass, freezer)
+    assert hass.states.get(ECO).state == "off"
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": ECO}, blocking=True)
+    mock_unit.async_set_status.assert_awaited_with({"Set_Ecoplus": 0})
+
+    # The local reading alone decides whether the switch can be used.
+    local = entry.runtime_data.local
+    status["Set_OnOff"] = 0
+    await local.async_refresh()
+    assert hass.states.get(ECO).state == "unavailable"
+    status["Set_OnOff"] = 1
+    await local.async_refresh()
+    assert hass.states.get(ECO).state == "off"
+    mock_unit.async_get_status.side_effect = DaikinLocalError("no data")
+    await local.async_refresh()
+    assert hass.states.get(ECO).state == "unavailable"
+
+
+async def test_eco_needs_support(hass: HomeAssistant, cloud_entry: MockConfigEntry) -> None:
+    assert hass.states.get(ECO) is None
