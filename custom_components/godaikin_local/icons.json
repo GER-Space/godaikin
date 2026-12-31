@@ -43,6 +43,7 @@
           "off": "mdi:creation-outline"
         }
       },
+      "auto_coil_clean": { "default": "mdi:shimmer" },
       "mould_proof": { "default": "mdi:fan-clock", "state": { "off": "mdi:fan-off" } }
     },
     "button": {

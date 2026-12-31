@@ -45,6 +45,7 @@ the rule-by-rule status is in [`quality_scale.yaml`](custom_components/godaikin_
 | `climate` | Off / cool / dry / fan only / heat / auto, target temperature 16–30 °C in 1 °C steps, fan (`auto`, `low`, `medium`, `high`, plus `medium_low` / `medium_high` on 5‑speed units), swing (`off` / `vertical`), presets (`boost` = turbo, `silent`, `sleep`) |
 | `select` Louver position | Fixed vertical louver positions 1–5, off, or swing |
 | `switch` Ioniser | The unit's ioniser / streamer |
+| `switch` Automatic coil clean | The unit's own fan run after each shutdown. Needs *Cloud sensors*, and is created only when the unit reports support for it (see *Automatic coil clean*) |
 | `switch` Mould-proof | Dry the unit with the fan after cooling (see *Mould-proof*) |
 | `sensor` Running hours | Time the unit has been on, including mould-proof runs, for a filter cleaning reminder. Home Assistant adds it up, so time while it is stopped or cannot reach the unit is missing |
 | `button` Reset running hours | Sets the counter back to 0, for example after cleaning the filter |
@@ -113,6 +114,17 @@ The feature set is detected from your GO DAIKIN account at setup (the cloud shad
 
 Cooling-only units (common in Malaysia and Singapore) have no heat or auto mode; selecting one
 would be silently ignored by the unit, so those modes are hidden.
+
+## Automatic coil clean
+
+Some units can dry themselves: after cooling, they keep the fan running once they are turned off, also
+with the remote. The GO DAIKIN app may have no button for it. The switch turns this function on or off
+over the local network. The unit does not report the setting locally, so Home Assistant reads it from the
+cloud; a change made elsewhere shows after one cloud poll (10 minutes by default).
+
+Tried on FTKC25 units (adapter firmware V1.2.5d); the one run observed took about 30 minutes. The unit
+reports *off* during the run. If your unit has this function, use it instead of *Mould-proof*, not
+together with it.
 
 ## Mould-proof (optional)
 

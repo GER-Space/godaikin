@@ -1,34 +1,43 @@
-"""Switch entities: the ioniser (Set_Ion) and the simulated mould-proof."""
+"""Switch entities: the ioniser (Set_Ion), automatic coil clean and the simulated mould-proof."""
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DaikinConfigEntry
+from .cloud_coordinator import DaikinCloudCoordinator
 from .const import CONF_THING_NAME
 from .coordinator import DaikinLocalCoordinator
-from .entity import DaikinLocalEntity
+from .entity import DaikinCloudEntity, DaikinLocalEntity
 from .mould_proof import MouldProof
 from .protocol import F_ION, to_int
 
 # Coordinator-based platform: entity updates are serialised by the coordinator.
 PARALLEL_UPDATES = 0
 
+# Cloud shadow only: the unit accepts the setting over the LAN, but leaves it out of its local status.
+F_AUTO_COIL_CLEAN = "Set_ACoilCln"
+F_AUTO_COIL_CLEAN_SUPPORTED = "Ena_ACoilCln"
+CLOUD_SETTLE_SECONDS = 15  # time for the unit to report a change to the cloud
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry, add: AddEntitiesCallback) -> None:
     data = entry.runtime_data
     thing_name = entry.data[CONF_THING_NAME]
-    add(
-        [
-            DaikinIonSwitch(data.local, thing_name),
-            DaikinMouldProofSwitch(data.local, thing_name, data.mould_proof),
-        ]
-    )
+    entities: list[SwitchEntity] = [
+        DaikinIonSwitch(data.local, thing_name),
+        DaikinMouldProofSwitch(data.local, thing_name, data.mould_proof),
+    ]
+    cloud = data.cloud
+    if cloud is not None and to_int((cloud.data or {}).get(F_AUTO_COIL_CLEAN_SUPPORTED)) == 1:
+        entities.append(DaikinAutoCoilCleanSwitch(cloud, data.local, thing_name))
+    add(entities)
 
 
 class DaikinIonSwitch(DaikinLocalEntity, SwitchEntity):
@@ -53,6 +62,47 @@ class DaikinIonSwitch(DaikinLocalEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_set({F_ION: 0})
+
+
+class DaikinAutoCoilCleanSwitch(DaikinCloudEntity, SwitchEntity):
+    """The unit's own drying run after every shutdown.  Set over the LAN, read back from the cloud."""
+
+    _attr_translation_key = "auto_coil_clean"
+    _attr_device_class = SwitchDeviceClass.SWITCH
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self, coordinator: DaikinCloudCoordinator, local: DaikinLocalCoordinator, thing_name: str
+    ) -> None:
+        super().__init__(coordinator, thing_name, "auto_coil_clean")
+        self._local = local
+        self._commanded: bool | None = None  # shown until a cloud reading newer than the command
+        self._trust_cloud_after = 0.0
+
+    @property
+    def is_on(self) -> bool | None:
+        if self._commanded is not None:
+            return self._commanded
+        value = to_int(self.shadow.get(F_AUTO_COIL_CLEAN))
+        return None if value is None else value == 1
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self.coordinator.fresh_state(after=self._trust_cloud_after) is not None:
+            self._commanded = None
+        super()._handle_coordinator_update()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_command(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_command(False)
+
+    async def _async_command(self, on: bool) -> None:
+        await self._local.async_set({F_AUTO_COIL_CLEAN: int(on)})
+        self._commanded = on
+        self._trust_cloud_after = time.monotonic() + CLOUD_SETTLE_SECONDS
+        self.async_write_ha_state()
 
 
 class DaikinMouldProofSwitch(DaikinLocalEntity, SwitchEntity):

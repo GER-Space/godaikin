@@ -95,6 +95,10 @@ getStatus shows it. Observations worth knowing:
   present; otherwise the detected capabilities or the *Fan speed steps* option decide.
 * The Coil clean program reports as ordinary cooling here (`Set_OnOff` 1, `Set_Mode` 1). Only the cloud
   shadow shows it, as `Set_CoilCln` 1. Seen live 2026-12-31 on a V1.2.5d adapter (`Sta_CoilCln` was 0).
+* `Set_ACoilCln` (automatic coil clean, supported when the shadow has `Ena_ACoilCln` 1) is absent from the
+  local document too, but a local setStatus is acknowledged and applied. Verified live 2026-12-31 on a
+  V1.2.5d adapter (FTKC25): the cloud shadow changed 0 -> 1, and after the next shutdown the unit ran its
+  fan for about 30 minutes with the compressor off, while reporting `Set_OnOff` 0.
 * `Set_Ecoplus` is absent from the local document on the same adapter, also while the unit is on.
 * Numbers are sent and returned as JSON integers.
 

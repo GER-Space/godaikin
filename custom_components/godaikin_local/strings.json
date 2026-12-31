@@ -208,6 +208,9 @@
       "ioniser": {
         "name": "Ioniser"
       },
+      "auto_coil_clean": {
+        "name": "Automatic coil clean"
+      },
       "mould_proof": {
         "name": "Mould-proof"
       }

@@ -15,6 +15,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.godaikin_local import cloud as cloud_mod
@@ -36,6 +37,7 @@ from custom_components.godaikin_local.const import (
     OPT_SWING,
 )
 from custom_components.godaikin_local.diagnostics import async_get_config_entry_diagnostics
+from custom_components.godaikin_local.protocol import DaikinLocalError
 
 from .conftest import ENTRY_DATA, SUBJECT, THING, cloud_session as _session
 
@@ -447,3 +449,73 @@ async def test_five_speed_shadow_sync_and_local_control(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get(entity_id).attributes["fan_mode"] == "high"  # not the older command
+
+
+# ----- automatic coil clean: set over the LAN, read back from the cloud -------------------
+
+AUTO_CLEAN = "switch.office_ac_automatic_coil_clean"
+
+
+async def _cloud_poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_auto_coil_clean_needs_support(hass: HomeAssistant, cloud_entry: MockConfigEntry) -> None:
+    assert hass.states.get(AUTO_CLEAN) is None
+
+
+async def test_auto_coil_clean_switch(
+    hass: HomeAssistant,
+    mock_unit: MagicMock,
+    mock_cloud_api: MagicMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    def shadow(value: int) -> dict[str, dict[str, Any]]:
+        return {THING: {**SHADOW, "Ena_ACoilCln": 1, "Set_ACoilCln": value}}
+
+    mock_cloud_api.async_get_shadows.return_value = shadow(0)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Office AC", data=CLOUD_DATA, options=CLOUD_OPTIONS, unique_id=THING
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(AUTO_CLEAN).state == "off"
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": AUTO_CLEAN}, blocking=True)
+    mock_unit.async_set_status.assert_awaited_with({"Set_ACoilCln": 1})
+    assert hass.states.get(AUTO_CLEAN).state == "on"
+
+    # A listener update without a newer cloud reading keeps the commanded state.
+    entry.runtime_data.cloud.async_update_listeners()
+    assert hass.states.get(AUTO_CLEAN).state == "on"
+
+    mock_cloud_api.async_get_shadows.return_value = shadow(1)
+    await _cloud_poll(hass, freezer)
+    assert hass.states.get(AUTO_CLEAN).state == "on"
+
+    # Changed elsewhere: the newer cloud reading wins.
+    mock_cloud_api.async_get_shadows.return_value = shadow(0)
+    await _cloud_poll(hass, freezer)
+    assert hass.states.get(AUTO_CLEAN).state == "off"
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": AUTO_CLEAN}, blocking=True)
+    mock_unit.async_set_status.assert_awaited_with({"Set_ACoilCln": 0})
+
+
+async def test_auto_coil_clean_command_failure_keeps_state(
+    hass: HomeAssistant, mock_unit: MagicMock, mock_cloud_api: MagicMock
+) -> None:
+    mock_cloud_api.async_get_shadows.return_value = {THING: {**SHADOW, "Ena_ACoilCln": 1, "Set_ACoilCln": 0}}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Office AC", data=CLOUD_DATA, options=CLOUD_OPTIONS, unique_id=THING
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    mock_unit.async_set_status.side_effect = DaikinLocalError("no data")
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("switch", "turn_on", {"entity_id": AUTO_CLEAN}, blocking=True)
+    assert hass.states.get(AUTO_CLEAN).state == "off"
