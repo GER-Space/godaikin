@@ -25,6 +25,7 @@ from .const import (
     OPT_CLOUD_INTERVAL,
 )
 from .coordinator import DaikinLocalCoordinator
+from .mould_proof import MouldProof, async_remove_store
 from .protocol import DaikinLocalUnit
 
 PLATFORMS: list[Platform] = [
@@ -39,6 +40,7 @@ PLATFORMS: list[Platform] = [
 @dataclass(slots=True)
 class RuntimeData:
     local: DaikinLocalCoordinator
+    mould_proof: MouldProof
     cloud: DaikinCloudCoordinator | None = None
 
 
@@ -69,8 +71,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bo
         # Cloud is optional: a failure here must not take the local control down.
         await cloud.async_refresh()
 
-    entry.runtime_data = RuntimeData(local=local, cloud=cloud)
+    mould_proof = MouldProof(hass, entry, local)
+    await mould_proof.async_load()
+
+    entry.runtime_data = RuntimeData(local=local, mould_proof=mould_proof, cloud=cloud)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(mould_proof.async_start())
     # Options (features, cloud sensors) change entity shape: reload on change.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
@@ -82,3 +88,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: DaikinConfigEntry) 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: DaikinConfigEntry) -> None:
+    await async_remove_store(hass, entry.entry_id)

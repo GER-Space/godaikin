@@ -42,7 +42,8 @@
         "state": {
           "off": "mdi:creation-outline"
         }
-      }
+      },
+      "mould_proof": { "default": "mdi:fan-clock", "state": { "off": "mdi:fan-off" } }
     },
     "binary_sensor": {
       "compressor": { "default": "mdi:engine-off", "state": { "on": "mdi:engine" } },

@@ -36,15 +36,19 @@ from .const import (
     CONF_THING_NAME,
     CONF_UNIT_KEY,
     DEFAULT_CLOUD_INTERVAL,
+    DEFAULT_MOULD_PROOF_MINUTES,
     DEFAULT_PORT,
     DOMAIN,
     FAN_SPEED_CHOICES,
     MAX_CLOUD_INTERVAL,
+    MAX_MOULD_PROOF_MINUTES,
     MIN_CLOUD_INTERVAL,
+    MIN_MOULD_PROOF_MINUTES,
     OPT_CLOUD,
     OPT_CLOUD_INTERVAL,
     OPT_FAN_SPEEDS,
     OPT_HVAC_MODES,
+    OPT_MOULD_PROOF_MINUTES,
     OPT_PRESETS,
     OPT_SWING,
 )
@@ -317,6 +321,12 @@ class GoDaikinOptionsFlow(OptionsFlow):
                 ),
                 vol.Required(OPT_FAN_SPEEDS, default=str(caps.fan_speeds)): vol.In(FAN_SPEED_CHOICES),
                 vol.Required(OPT_SWING, default=caps.swing): bool,
+                vol.Required(
+                    OPT_MOULD_PROOF_MINUTES,
+                    default=int(opts.get(OPT_MOULD_PROOF_MINUTES, DEFAULT_MOULD_PROOF_MINUTES)),
+                ): vol.All(
+                    vol.Coerce(int), vol.Range(min=MIN_MOULD_PROOF_MINUTES, max=MAX_MOULD_PROOF_MINUTES)
+                ),
                 vol.Required(OPT_CLOUD, default=bool(opts.get(OPT_CLOUD, False))): bool,
                 vol.Required(
                     OPT_CLOUD_INTERVAL, default=int(opts.get(OPT_CLOUD_INTERVAL, DEFAULT_CLOUD_INTERVAL))

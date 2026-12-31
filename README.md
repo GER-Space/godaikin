@@ -45,6 +45,7 @@ the rule-by-rule status is in [`quality_scale.yaml`](custom_components/godaikin/
 | `climate` | Off / cool / dry / fan only / heat / auto, target temperature 16–30 °C in 1 °C steps, fan (`auto`, `low`, `medium`, `high`, plus `medium_low` / `medium_high` on 5‑speed units), swing (`off` / `vertical`), presets (`boost` = turbo, `silent`, `sleep`) |
 | `select` Louver position | Fixed vertical louver positions 1–5, off, or swing |
 | `switch` Ioniser | The unit's ioniser / streamer |
+| `switch` Mould-proof | Dry the unit with the fan after cooling (see *Mould-proof*) |
 | `sensor` Firmware version | Adapter firmware (diagnostic) |
 | `sensor` Room / outdoor temperature, humidity, power, error code | Created only when the unit reports the field locally (adapter firmware V1.2.3 does not) |
 | Cloud sensors (opt-in) | Room, coil, outdoor and discharge temperatures, humidity, power, compressor frequency/runtime/state, DC bus voltage, error code, cloud connectivity, presence |
@@ -105,9 +106,29 @@ The feature set is detected from your GO DAIKIN account at setup (the cloud shad
 | Presets the unit supports | boost (Turbo), silent, sleep | Detected from `Ena_Turbo`, `Ena_Silent`, `Bar_Sleep` |
 | Fan speed steps | 3 or 5 | Detected from the handset type (`Inf_IDAlgo`) |
 | Vertical swing | Whether swing is offered | Detected from `Bar_Swing` |
+| Mould-proof fan run | 1–180 minutes | 60 |
 
 Cooling-only units (common in Malaysia and Singapore) have no heat or auto mode; selecting one
 would be silently ignored by the unit, so those modes are hidden.
+
+## Mould-proof (optional)
+
+A coil that was cooling stays wet after the unit stops. With the *Mould-proof* switch on, turning
+the unit off from Home Assistant while it cools or dries first runs it in fan mode at the lowest
+speed, 60 minutes by default. It then restores the previous mode and fan speed and powers off in
+one command. This is done by Home Assistant and does not use a function of the unit.
+
+- During the run the climate entity shows *off*. The switch has the attributes `running` and `ends_at`.
+- Turning the unit off again, or turning the switch off, stops the run and the unit at once. Turning
+  the unit on or choosing a mode resumes with the previous fan speed.
+- If someone picks another mode with the remote or the app, the run ends within about a minute and
+  the unit is left alone. Choosing fan mode there cannot be told apart from the run itself, so the
+  unit still goes off at the end.
+- Turning the unit off with the remote or the app does not start a run.
+- A run survives a restart of Home Assistant. If the unit cannot be reached at the end, Home
+  Assistant retries every minute.
+
+The behaviour was inspired by [doubleukay/godaikin-ha](https://github.com/doubleukay/godaikin-ha).
 
 ## Cloud sensors (optional)
 

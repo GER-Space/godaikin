@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Added a **Mould-proof** switch (off by default). When on, turning the unit off from Home Assistant while it cools or dries first runs the fan at its lowest speed for an hour. The duration is adjustable under *Configure*.
+- The run is simulated by Home Assistant over the LAN, and tested only against a simulated unit so far.
+
 ## 0.8.2
 
 - Keep showing the selected five-speed fan mode when the local adapter omits `Set_FanExtend`. 0.8.1 showed it as unknown until the next cloud poll, or permanently without **Cloud sensors**.

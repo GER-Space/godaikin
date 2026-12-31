@@ -27,6 +27,8 @@ from .const import CONF_THING_NAME, MAX_TEMP, MIN_TEMP
 from .coordinator import DaikinLocalCoordinator
 from .entity import DaikinLocalEntity
 from .protocol import (
+    FAN_AUTO,
+    FAN_LOW,
     F_FAN,
     F_MODE,
     F_ONOFF,
@@ -82,6 +84,7 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
         super().__init__(coordinator, entry.data[CONF_THING_NAME], "climate")
         self._caps: UnitCapabilities = resolve(entry)
         self._cloud = entry.runtime_data.cloud
+        self._mould_proof = entry.runtime_data.mould_proof
         self._last_fan_command_at = 0.0
         # Some adapters omit Set_FanExtend, so a local reading can match two adjacent speeds.
         # Keep the last exactly known speed for as long as the primary fan code still agrees.
@@ -117,7 +120,8 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
 
     @property
     def hvac_mode(self) -> HVACMode | None:
-        if to_int(self.state_doc.get(F_ONOFF)) == 0:
+        # The fan run after a shutdown is not something the user asked for: show the unit as off.
+        if self._mould_proof.cycle is not None or to_int(self.state_doc.get(F_ONOFF)) == 0:
             return HVACMode.OFF
         mode = VALUE_TO_MODE.get(to_int(self.state_doc.get(F_MODE)) or -1)
         return HVAC_FROM_MODE.get(mode) if mode else None
@@ -135,6 +139,11 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
 
     def _update_known_fan_mode(self) -> None:
         """Adopt an exact reading; otherwise forget the speed once the primary fan code moves on."""
+        if (cycle := self._mould_proof.cycle) is not None:
+            # The unit runs at the drying speed; keep showing the speed that will be restored, and
+            # do not trust cloud readings taken in the meantime.
+            self._known_fan_mode, self._last_fan_command_at = cycle.fan_mode, time.monotonic()
+            return
         cloud_state = (
             self._cloud.fresh_state(after=self._last_fan_command_at) if self._cloud is not None else None
         )
@@ -180,15 +189,30 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:
-            await self.coordinator.async_set({F_ONOFF: 0})
+            await self._async_power_off({F_ONOFF: 0})
             return
-        await self.coordinator.async_set({F_ONOFF: 1, F_MODE: MODE_TO_VALUE[MODE_FROM_HVAC[hvac_mode]]})
+        await self._mould_proof.async_turn_on(
+            {F_ONOFF: 1, F_MODE: MODE_TO_VALUE[MODE_FROM_HVAC[hvac_mode]]}
+        )
 
     async def async_turn_on(self) -> None:
-        await self.coordinator.async_set({F_ONOFF: 1})
+        await self._mould_proof.async_turn_on({F_ONOFF: 1})
 
     async def async_turn_off(self) -> None:
-        await self.coordinator.async_set({F_ONOFF: 0})
+        await self._async_power_off({F_ONOFF: 0})
+
+    async def _async_power_off(self, payload: dict[str, Any]) -> None:
+        table = self._fan_table
+        fan: dict[str, int] | None = None
+        if self._known_fan_mode in table:
+            fan = fan_payload(self._known_fan_mode, table)
+        elif (code := to_int(self.state_doc.get(F_FAN))) is not None:
+            fan = {F_FAN: code}
+        # Speeds are listed from low to high after "auto".
+        drying = next((mode for mode in self.fan_modes if mode != FAN_AUTO), FAN_LOW)
+        await self._mould_proof.async_turn_off(
+            payload, fan=fan, fan_mode=self._known_fan_mode, drying_fan=fan_payload(drying, table)
+        )
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         payload: dict[str, Any] = {}
@@ -200,15 +224,24 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
                 payload.update({F_ONOFF: 1, F_MODE: MODE_TO_VALUE[MODE_FROM_HVAC[hvac_mode]]})
         if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
             payload[F_TEMP] = round(temp)
-        if payload:
+        if payload.get(F_ONOFF) == 0:
+            await self._async_power_off(payload)
+        elif F_ONOFF in payload:
+            await self._mould_proof.async_turn_on(payload)
+        elif payload:
             await self.coordinator.async_set(payload)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
+        fan = fan_payload(fan_mode, self._fan_table)
+        if await self._mould_proof.async_set_fan(fan, fan_mode):
+            self._known_fan_mode = fan_mode
+            self.async_write_ha_state()
+            return
         # Set before sending: async_set refreshes, and that reading may already be ambiguous.
         previous = self._known_fan_mode, self._last_fan_command_at
         self._known_fan_mode, self._last_fan_command_at = fan_mode, time.monotonic()
         try:
-            await self.coordinator.async_set(fan_payload(fan_mode, self._fan_table))
+            await self.coordinator.async_set(fan)
         except HomeAssistantError:
             self._known_fan_mode, self._last_fan_command_at = previous
             raise
