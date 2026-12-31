@@ -17,14 +17,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.godaikin import cloud as cloud_mod
-from custom_components.godaikin.cloud import (
+from custom_components.godaikin_local import cloud as cloud_mod
+from custom_components.godaikin_local.cloud import (
     CloudAuthError,
     CloudError,
     CloudUnit,
     GoDaikinCloud,
 )
-from custom_components.godaikin.const import (
+from custom_components.godaikin_local.const import (
     CONF_CLOUD_REFRESH_TOKEN,
     CONF_CLOUD_SUBJECT,
     DOMAIN,
@@ -35,7 +35,7 @@ from custom_components.godaikin.const import (
     OPT_PRESETS,
     OPT_SWING,
 )
-from custom_components.godaikin.diagnostics import async_get_config_entry_diagnostics
+from custom_components.godaikin_local.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import ENTRY_DATA, SUBJECT, THING, cloud_session as _session
 

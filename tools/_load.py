@@ -11,11 +11,11 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-COMPONENT_DIR = Path(__file__).resolve().parents[1] / "custom_components" / "godaikin"
+COMPONENT_DIR = Path(__file__).resolve().parents[1] / "custom_components" / "godaikin_local"
 
 
 def load(name: str) -> ModuleType:
-    """Return ``custom_components/godaikin/<name>.py`` as a module (cached in sys.modules)."""
+    """Return ``custom_components/godaikin_local/<name>.py`` as a module (cached in sys.modules)."""
     qualified = f"godaikin_tools.{name}"
     if qualified in sys.modules:
         return sys.modules[qualified]

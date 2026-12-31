@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-DOMAIN = "godaikin"
+DOMAIN = "godaikin_local"
 MANUFACTURER = "Daikin"
 MODEL = "GO DAIKIN Wi-Fi air conditioner"
 

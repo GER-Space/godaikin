@@ -12,9 +12,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.godaikin.const import OPT_MOULD_PROOF_MINUTES, OPT_MOULD_PROOF_REMOTE
-from custom_components.godaikin.mould_proof import RETRY_SECONDS
-from custom_components.godaikin.protocol import DaikinLocalError
+from custom_components.godaikin_local.const import OPT_MOULD_PROOF_MINUTES, OPT_MOULD_PROOF_REMOTE
+from custom_components.godaikin_local.mould_proof import RETRY_SECONDS
+from custom_components.godaikin_local.protocol import DaikinLocalError
 
 CLIMATE = "climate.office_ac"
 SWITCH = "switch.office_ac_mould_proof"
@@ -249,7 +249,7 @@ async def test_removing_the_entry_removes_its_storage(
     hass: HomeAssistant, setup_entry: MockConfigEntry, hass_storage: dict[str, Any]
 ) -> None:
     await _call(hass, SWITCH, "turn_on")
-    key = f"godaikin.mould_proof.{setup_entry.entry_id}"
+    key = f"godaikin_local.mould_proof.{setup_entry.entry_id}"
     assert hass_storage[key]["data"]["enabled"] is True
     assert await hass.config_entries.async_remove(setup_entry.entry_id)
     await hass.async_block_till_done()

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="GO DAIKIN"></p>
 
-# GO DAIKIN
+# GO DAIKIN Local
 
 [![Validate](https://github.com/capiazmi/godaikin/actions/workflows/validate.yml/badge.svg)](https://github.com/capiazmi/godaikin/actions/workflows/validate.yml)
 [![HACS](https://img.shields.io/badge/HACS-custom-41BDF5.svg)](https://hacs.xyz)
@@ -19,7 +19,7 @@ which behaviour has been verified on real units.
 
 The integration follows Home Assistant's
 [integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/);
-the rule-by-rule status is in [`quality_scale.yaml`](custom_components/godaikin/quality_scale.yaml).
+the rule-by-rule status is in [`quality_scale.yaml`](custom_components/godaikin_local/quality_scale.yaml).
 
 ## Supported devices
 
@@ -65,17 +65,17 @@ download with the key redacted.
 ### HACS (recommended)
 
 1. HACS → Integrations → ⋮ → *Custom repositories* → paste the URL of this GitHub repository and select *Integration*.
-2. Install **GO DAIKIN** and restart Home Assistant.
+2. Install **GO DAIKIN Local** and restart Home Assistant.
 
 ### Manual
 
 Download the source archive from this repository’s **Releases** tab. Copy
-`custom_components/godaikin` into your `config/custom_components/` and restart Home Assistant.
+`custom_components/godaikin_local` into your `config/custom_components/` and restart Home Assistant.
 
 ## Setup
 
 Home Assistant discovers units automatically when they obtain a DHCP lease and shows them under
-*Settings → Devices & services → Discovered*. Otherwise choose *Add integration → GO DAIKIN*.
+*Settings → Devices & services → Discovered*. Otherwise choose *Add integration → GO DAIKIN Local*.
 
 Installation parameters:
 
@@ -238,14 +238,14 @@ Enable debug logging with:
 ```yaml
 logger:
   logs:
-    custom_components.godaikin: debug
+    custom_components.godaikin_local: debug
 ```
 
 ## Removal
 
-Delete the integration entry under *Settings → Devices & services → GO DAIKIN*. Nothing
+Delete the integration entry under *Settings → Devices & services → GO DAIKIN Local*. Nothing
 is left on the unit or in the cloud; the unit keeps working with the app. To remove the code,
-uninstall it in HACS (or delete `custom_components/godaikin`) and restart.
+uninstall it in HACS (or delete `custom_components/godaikin_local`) and restart.
 
 ## Command-line tools
 
@@ -268,7 +268,7 @@ Diagnostics downloads redact them.
 
 ## Brand assets
 
-The integration ships its own icon and logo in `custom_components/godaikin/brand/`, which Home Assistant 2026.3 and newer serve locally (the central brands repository no longer accepts custom integrations). Home Assistant 2025.1 or newer is required by the integration itself; versions before 2026.3 simply show a generic icon.
+The integration ships its own icon and logo in `custom_components/godaikin_local/brand/`, which Home Assistant 2026.3 and newer serve locally (the central brands repository no longer accepts custom integrations). Home Assistant 2025.1 or newer is required by the integration itself; versions before 2026.3 simply show a generic icon.
 
 ## Development
 

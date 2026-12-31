@@ -1,6 +1,6 @@
 {
-  "domain": "godaikin",
-  "name": "GO DAIKIN",
+  "domain": "godaikin_local",
+  "name": "GO DAIKIN Local",
   "codeowners": ["@smurmann"],
   "config_flow": true,
   "dependencies": [],
