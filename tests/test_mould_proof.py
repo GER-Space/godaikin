@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.godaikin.const import OPT_MOULD_PROOF_MINUTES
+from custom_components.godaikin.const import OPT_MOULD_PROOF_MINUTES, OPT_MOULD_PROOF_REMOTE
 from custom_components.godaikin.mould_proof import RETRY_SECONDS
 from custom_components.godaikin.protocol import DaikinLocalError
 
@@ -254,3 +254,111 @@ async def test_removing_the_entry_removes_its_storage(
     assert await hass.config_entries.async_remove(setup_entry.entry_id)
     await hass.async_block_till_done()
     assert key not in hass_storage
+
+
+@pytest.fixture
+async def remote_entry(
+    hass: HomeAssistant, config_entry: MockConfigEntry, mock_unit: MagicMock, freezer: FrozenDateTimeFactory
+) -> MockConfigEntry:
+    """A cooling unit with drying after a remote shutdown enabled, polled once."""
+    hass.config_entries.async_update_entry(config_entry, options={OPT_MOULD_PROOF_REMOTE: True})
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    await _call(hass, SWITCH, "turn_on")
+    await _advance(hass, freezer, 31)
+    return config_entry
+
+
+async def _poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    await _advance(hass, freezer, 31)
+    await _advance(hass, freezer, 1)
+
+
+@pytest.mark.usefixtures("remote_entry")
+async def test_remote_off_starts_run(
+    hass: HomeAssistant, mock_unit: MagicMock, freezer: FrozenDateTimeFactory, status: dict[str, Any]
+) -> None:
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_awaited_once_with(DRYING)
+    assert _running(hass)
+    assert hass.states.get(CLIMATE).state == "off"
+
+    status["Set_OnOff"] = 0  # off again: this time it stays off
+    for _ in range(6):
+        await _poll(hass, freezer)
+    assert mock_unit.async_set_status.await_count == 2
+    mock_unit.async_set_status.assert_awaited_with(RESTORED_OFF)
+    assert not _running(hass)
+
+
+@pytest.mark.usefixtures("remote_entry")
+async def test_remote_off_after_full_run_does_not_loop(
+    hass: HomeAssistant, mock_unit: MagicMock, freezer: FrozenDateTimeFactory, status: dict[str, Any]
+) -> None:
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    await _advance(hass, freezer, 3601)
+    for _ in range(4):
+        await _poll(hass, freezer)
+    assert [c.args[0] for c in mock_unit.async_set_status.await_args_list] == [DRYING, RESTORED_OFF]
+
+
+@pytest.mark.usefixtures("remote_entry")
+async def test_remote_off_from_fan_mode_or_when_disabled(
+    hass: HomeAssistant, mock_unit: MagicMock, freezer: FrozenDateTimeFactory, status: dict[str, Any]
+) -> None:
+    status["Set_Mode"] = 2
+    await _poll(hass, freezer)
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    status.update({"Set_OnOff": 1, "Set_Mode": 1})
+    await _poll(hass, freezer)
+    await _call(hass, SWITCH, "turn_off")
+    await _poll(hass, freezer)
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("remote_entry")
+async def test_shutdown_noticed_too_late(
+    hass: HomeAssistant, mock_unit: MagicMock, freezer: FrozenDateTimeFactory, status: dict[str, Any]
+) -> None:
+    mock_unit.async_get_status.side_effect = OSError("unreachable")
+    for _ in range(8):
+        await _poll(hass, freezer)
+    mock_unit.async_get_status.side_effect = None
+    status["Set_OnOff"] = 0
+    for _ in range(2):
+        await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("remote_entry")
+async def test_remote_start_failure(
+    hass: HomeAssistant, mock_unit: MagicMock, freezer: FrozenDateTimeFactory, status: dict[str, Any]
+) -> None:
+    apply = mock_unit.async_set_status.side_effect
+    mock_unit.async_set_status.side_effect = DaikinLocalError("no data")
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    mock_unit.async_set_status.side_effect = apply
+    for _ in range(4):
+        await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_awaited_with(RESTORED_OFF)
+    assert not _running(hass)
+
+
+async def test_remote_off_ignored_by_default(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    mock_unit: MagicMock,
+    freezer: FrozenDateTimeFactory,
+    status: dict[str, Any],
+) -> None:
+    await _call(hass, SWITCH, "turn_on")
+    await _poll(hass, freezer)
+    status["Set_OnOff"] = 0
+    await _poll(hass, freezer)
+    mock_unit.async_set_status.assert_not_awaited()

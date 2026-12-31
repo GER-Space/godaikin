@@ -49,6 +49,7 @@ from .const import (
     OPT_FAN_SPEEDS,
     OPT_HVAC_MODES,
     OPT_MOULD_PROOF_MINUTES,
+    OPT_MOULD_PROOF_REMOTE,
     OPT_PRESETS,
     OPT_SWING,
 )
@@ -327,6 +328,9 @@ class GoDaikinOptionsFlow(OptionsFlow):
                 ): vol.All(
                     vol.Coerce(int), vol.Range(min=MIN_MOULD_PROOF_MINUTES, max=MAX_MOULD_PROOF_MINUTES)
                 ),
+                vol.Required(
+                    OPT_MOULD_PROOF_REMOTE, default=bool(opts.get(OPT_MOULD_PROOF_REMOTE, False))
+                ): bool,
                 vol.Required(OPT_CLOUD, default=bool(opts.get(OPT_CLOUD, False))): bool,
                 vol.Required(
                     OPT_CLOUD_INTERVAL, default=int(opts.get(OPT_CLOUD_INTERVAL, DEFAULT_CLOUD_INTERVAL))

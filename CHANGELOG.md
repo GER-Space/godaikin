@@ -3,6 +3,7 @@
 ## 0.9.0
 
 - Added a **Mould-proof** switch (off by default). When on, turning the unit off from Home Assistant while it cools or dries first runs the fan at its lowest speed for an hour. The duration is adjustable under *Configure*.
+- Optionally (off by default), the run also starts after the remote or the app turned the unit off. The unit then switches itself back on in fan mode.
 - The run is simulated by Home Assistant over the LAN, and tested only against a simulated unit so far.
 
 ## 0.8.2

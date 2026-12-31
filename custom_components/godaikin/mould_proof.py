@@ -4,14 +4,16 @@ When enabled, turning the unit off from Home Assistant while it cools or dries f
 fan-only at the lowest speed for a while.  The previous mode and fan speed are then restored in
 the same command that powers the unit off.  This does not use a mould-proof function of the unit.
 
-Everything here is driven by Home Assistant.  A shutdown from the remote or the app goes straight
-to off, and using either of them during a cycle hands control back to the user.
+A shutdown from the remote or the app is only seen by the next poll, when the unit is already off.
+Drying it then means switching it back on, so that is a separate option.  Using the remote or the
+app during a cycle hands control back to the user.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -23,7 +25,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DEFAULT_MOULD_PROOF_MINUTES, DOMAIN, OPT_MOULD_PROOF_MINUTES
+from .const import DEFAULT_MOULD_PROOF_MINUTES, DOMAIN, OPT_MOULD_PROOF_MINUTES, OPT_MOULD_PROOF_REMOTE
 from .coordinator import DaikinLocalCoordinator
 from .protocol import F_MODE, F_ONOFF, MODE_TO_VALUE, to_int
 
@@ -33,6 +35,8 @@ STORAGE_VERSION = 1
 RETRY_SECONDS = 60
 # Scheduled polls that must disagree with a cycle before it is given up; one could be a glitch.
 MISMATCHES_BEFORE_END = 2
+# A shutdown noticed later than this (unit unreachable, power cut) no longer starts a run.
+REMOTE_OFF_MAX_AGE = timedelta(minutes=3)
 WET_MODES = (MODE_TO_VALUE["cool"], MODE_TO_VALUE["dry"])
 
 
@@ -42,6 +46,15 @@ def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 async def async_remove_store(hass: HomeAssistant, entry_id: str) -> None:
     await _store(hass, entry_id).async_remove()
+
+
+@dataclass(frozen=True, slots=True)
+class FanSettings:
+    """What the climate entity knows about the fan."""
+
+    restore: dict[str, int] | None  # fields for the current speed; None when unknown
+    name: str | None
+    drying: dict[str, int]  # fields for the lowest speed
 
 
 @dataclass(slots=True)
@@ -67,11 +80,14 @@ class MouldProof:
         self._hass = hass
         self._coordinator = coordinator
         self._minutes = int(entry.options.get(OPT_MOULD_PROOF_MINUTES, DEFAULT_MOULD_PROOF_MINUTES))
+        self._remote = bool(entry.options.get(OPT_MOULD_PROOF_REMOTE, False))
         self._store = _store(hass, entry.entry_id)
         # Serialises power commands with the end of a cycle, so the timer cannot override the user.
         self._lock = asyncio.Lock()
         self._cancel_timer: CALLBACK_TYPE | None = None
         self._mismatches = 0
+        self._last_wet: tuple[int, datetime] | None = None  # mode and time of the last wet poll
+        self.read_fan: Callable[[], FanSettings] | None = None  # set by the climate entity
         self.enabled = False
         self.cycle: Cycle | None = None
 
@@ -137,14 +153,7 @@ class MouldProof:
             if self.cycle is not None:
                 await self._async_end()
 
-    async def async_turn_off(
-        self,
-        payload: dict[str, Any],
-        *,
-        fan: dict[str, int] | None,
-        fan_mode: str | None,
-        drying_fan: dict[str, int],
-    ) -> None:
+    async def async_turn_off(self, payload: dict[str, Any]) -> None:
         """Power off, drying the coil first when enabled.  Off during a cycle is really off."""
         async with self._lock:
             if self.cycle is not None:
@@ -153,10 +162,10 @@ class MouldProof:
             state = self._coordinator.data or {}
             mode = to_int(state.get(F_MODE))
             running = to_int(state.get(F_ONOFF)) == 1
-            if not self.enabled or not running or mode not in WET_MODES or fan is None:
+            if not self.enabled or not running or mode not in WET_MODES:
                 await self._coordinator.async_set(payload)
-                return
-            await self._async_begin(Cycle(self._end_time(), mode, fan, fan_mode), payload, drying_fan)
+            elif not await self._async_begin(mode, payload):
+                await self._coordinator.async_set(payload)
 
     async def async_set_fan(self, fan: dict[str, int], fan_mode: str) -> bool:
         """Remember a fan speed chosen during a cycle; False when no cycle is running."""
@@ -169,23 +178,37 @@ class MouldProof:
 
     # ----- cycle ------------------------------------------------------------------------
 
-    def _end_time(self) -> datetime:
-        return dt_util.utcnow() + timedelta(minutes=self._minutes)
-
-    async def _async_begin(self, cycle: Cycle, payload: dict[str, Any], drying_fan: dict[str, int]) -> None:
+    async def _async_begin(self, mode: int, payload: dict[str, Any]) -> bool:
+        """Start drying; False when the fan speed could not be restored afterwards."""
+        fan = self.read_fan() if self.read_fan is not None else None
+        if fan is None or fan.restore is None:
+            return False
+        cycle = Cycle(dt_util.utcnow() + timedelta(minutes=self._minutes), mode, fan.restore, fan.name)
         # Saved before sending, so a restart in between cannot leave the fan running for good.
         self.cycle = cycle
         self._mismatches = 0
         await self._async_save()
-        command = {**payload, F_ONOFF: 1, F_MODE: MODE_TO_VALUE["fan"], **drying_fan}
+        command = {**payload, F_ONOFF: 1, F_MODE: MODE_TO_VALUE["fan"], **fan.drying}
         try:
             await self._coordinator.async_set(command)
         except HomeAssistantError:
             # The unit may have applied it even though the reply was lost: make sure it goes off.
             _LOGGER.warning("Could not start the mould-proof run; turning the unit off instead")
             await self._async_power_off(cycle, payload)
-            return
+            return True
         self._schedule((cycle.ends_at - dt_util.utcnow()).total_seconds())
+        return True
+
+    async def _async_remote_off(self, mode: int) -> None:
+        """Dry a unit that was switched off from the remote or the app."""
+        async with self._lock:
+            state = self._coordinator.data or {}
+            if not self.enabled or self.cycle is not None or to_int(state.get(F_ONOFF)) != 0:
+                return
+            try:
+                await self._async_begin(mode, {})
+            except HomeAssistantError as err:
+                _LOGGER.warning("Could not reach the unit after a failed mould-proof start: %s", err)
 
     async def _async_power_off(self, cycle: Cycle, payload: dict[str, Any]) -> None:
         """Restore the settings and power off in one command, so the unit never cools in between."""
@@ -209,9 +232,11 @@ class MouldProof:
             self._cancel_timer = None
 
     @callback
-    def _schedule(self, seconds: float) -> None:
+    def _schedule(
+        self, seconds: float, action: Callable[[datetime], Awaitable[None]] | None = None
+    ) -> None:
         self._clear_timer()
-        self._cancel_timer = async_call_later(self._hass, max(0.0, seconds), self._async_timer)
+        self._cancel_timer = async_call_later(self._hass, max(0.0, seconds), action or self._async_timer)
 
     async def _async_timer(self, _now: datetime) -> None:
         self._cancel_timer = None
@@ -244,10 +269,17 @@ class MouldProof:
 
     @callback
     def _handle_update(self) -> None:
-        """Notice when the remote or the app takes over, or the unit ignored the fan command."""
+        """Notice what the remote or the app did, or that the unit ignored the fan command."""
         # Updates while a command is in flight are our own optimistic state or may be stale.
-        if self.cycle is None or self._lock.locked() or not self._coordinator.last_update_success:
+        if self._lock.locked():
+            self._last_wet = None  # whatever the unit does next is our doing
             return
+        if not self._coordinator.last_update_success:
+            return
+        if self.cycle is None:
+            self._watch_for_remote_off(self._coordinator.data or {})
+            return
+        self._last_wet = None
         if self._is_drying(self._coordinator.data or {}):
             self.cycle.confirmed = True
             self._mismatches = 0
@@ -256,3 +288,22 @@ class MouldProof:
         if self._mismatches >= MISMATCHES_BEFORE_END:
             self._mismatches = 0
             self._schedule(0)
+
+    @callback
+    def _watch_for_remote_off(self, state: dict[str, Any]) -> None:
+        now = dt_util.utcnow()
+        last, self._last_wet = self._last_wet, None
+        running = to_int(state.get(F_ONOFF))
+        mode = to_int(state.get(F_MODE))
+        if running == 1 and mode in WET_MODES:
+            self._last_wet = (mode, now)
+        elif running == 0 and last is not None and self.enabled and self._remote:
+            wet_mode, seen = last
+            if now - seen > REMOTE_OFF_MAX_AGE:
+                return
+
+            async def start(_now: datetime) -> None:
+                self._cancel_timer = None
+                await self._async_remote_off(wet_mode)
+
+            self._schedule(0, start)

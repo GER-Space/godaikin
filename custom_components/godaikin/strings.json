@@ -127,6 +127,7 @@
           "fan_speeds": "Fan speed steps",
           "swing": "Vertical swing",
           "mould_proof_minutes": "Mould-proof fan run (minutes)",
+          "mould_proof_remote": "Mould-proof also after the remote or app turns the unit off",
           "cloud_sensors": "Cloud sensors (room temperature, coil/outdoor temperatures, power, compressor data)",
           "cloud_interval": "Cloud poll interval (minutes)"
         },
@@ -136,6 +137,7 @@
           "fan_speeds": "3 for remotes with three fan bars, 5 for remotes with five.",
           "swing": "Untick if the unit has no motorised louver.",
           "mould_proof_minutes": "With the Mould-proof switch on, how long the fan dries the unit after you turn it off from Home Assistant while cooling or drying (1–180 minutes).",
+          "mould_proof_remote": "The unit first stops, then switches itself back on in fan mode up to about 30 seconds later. This also happens after an off-timer. Turn it off again to stop the run.",
           "cloud_sensors": "Opt-in. Control stays local; only sensor values are read from your GO DAIKIN account. Keeps a revocable refresh token, never your password.",
           "cloud_interval": "How often to read the cloud shadow (5–120 minutes). One call covers every unit on the account and is shared between them; 10 minutes keeps well clear of API limits."
         }

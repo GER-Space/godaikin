@@ -26,6 +26,7 @@ from .capabilities import UnitCapabilities, resolve
 from .const import CONF_THING_NAME, MAX_TEMP, MIN_TEMP
 from .coordinator import DaikinLocalCoordinator
 from .entity import DaikinLocalEntity
+from .mould_proof import FanSettings
 from .protocol import (
     FAN_AUTO,
     FAN_LOW,
@@ -129,6 +130,7 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self._update_known_fan_mode()
+        self._mould_proof.read_fan = self._fan_settings
         if self._cloud is not None:
             self.async_on_remove(self._cloud.async_add_listener(self._handle_coordinator_update))
 
@@ -189,7 +191,7 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         if hvac_mode == HVACMode.OFF:
-            await self._async_power_off({F_ONOFF: 0})
+            await self._mould_proof.async_turn_off({F_ONOFF: 0})
             return
         await self._mould_proof.async_turn_on(
             {F_ONOFF: 1, F_MODE: MODE_TO_VALUE[MODE_FROM_HVAC[hvac_mode]]}
@@ -199,20 +201,18 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
         await self._mould_proof.async_turn_on({F_ONOFF: 1})
 
     async def async_turn_off(self) -> None:
-        await self._async_power_off({F_ONOFF: 0})
+        await self._mould_proof.async_turn_off({F_ONOFF: 0})
 
-    async def _async_power_off(self, payload: dict[str, Any]) -> None:
+    def _fan_settings(self) -> FanSettings:
         table = self._fan_table
-        fan: dict[str, int] | None = None
+        restore: dict[str, int] | None = None
         if self._known_fan_mode in table:
-            fan = fan_payload(self._known_fan_mode, table)
+            restore = fan_payload(self._known_fan_mode, table)
         elif (code := to_int(self.state_doc.get(F_FAN))) is not None:
-            fan = {F_FAN: code}
+            restore = {F_FAN: code}
         # Speeds are listed from low to high after "auto".
         drying = next((mode for mode in self.fan_modes if mode != FAN_AUTO), FAN_LOW)
-        await self._mould_proof.async_turn_off(
-            payload, fan=fan, fan_mode=self._known_fan_mode, drying_fan=fan_payload(drying, table)
-        )
+        return FanSettings(restore, self._known_fan_mode, fan_payload(drying, table))
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         payload: dict[str, Any] = {}
@@ -225,7 +225,7 @@ class DaikinLocalClimate(DaikinLocalEntity, ClimateEntity):
         if (temp := kwargs.get(ATTR_TEMPERATURE)) is not None:
             payload[F_TEMP] = round(temp)
         if payload.get(F_ONOFF) == 0:
-            await self._async_power_off(payload)
+            await self._mould_proof.async_turn_off(payload)
         elif F_ONOFF in payload:
             await self._mould_proof.async_turn_on(payload)
         elif payload:

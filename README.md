@@ -107,6 +107,7 @@ The feature set is detected from your GO DAIKIN account at setup (the cloud shad
 | Fan speed steps | 3 or 5 | Detected from the handset type (`Inf_IDAlgo`) |
 | Vertical swing | Whether swing is offered | Detected from `Bar_Swing` |
 | Mould-proof fan run | 1–180 minutes | 60 |
+| Mould-proof after the remote or app | Also dry after a shutdown outside Home Assistant (see *Mould-proof*) | Off |
 
 Cooling-only units (common in Malaysia and Singapore) have no heat or auto mode; selecting one
 would be silently ignored by the unit, so those modes are hidden.
@@ -124,7 +125,10 @@ one command. This is done by Home Assistant and does not use a function of the u
 - If someone picks another mode with the remote or the app, the run ends within about a minute and
   the unit is left alone. Choosing fan mode there cannot be told apart from the run itself, so the
   unit still goes off at the end.
-- Turning the unit off with the remote or the app does not start a run.
+- Turning the unit off with the remote or the app starts a run only if you enable that under
+  *Configure*. Home Assistant sees the shutdown at its next poll, so the unit stops and then switches
+  itself back on in fan mode up to about 30 seconds later. This also happens after an off-timer.
+  Turning it off again with the remote stops the run for good.
 - A run survives a restart of Home Assistant. If the unit cannot be reached at the end, Home
   Assistant retries every minute.
 

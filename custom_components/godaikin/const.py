@@ -21,6 +21,7 @@ OPT_SWING = "swing"
 OPT_CLOUD = "cloud_sensors"  # opt-in: poll the GO DAIKIN cloud for sensor values
 OPT_CLOUD_INTERVAL = "cloud_interval"  # minutes
 OPT_MOULD_PROOF_MINUTES = "mould_proof_minutes"
+OPT_MOULD_PROOF_REMOTE = "mould_proof_remote"  # opt-in: may switch the unit back on
 CONF_CLOUD_REFRESH_TOKEN = "cloud_refresh_token"  # revocable Cognito refresh token; never the password
 CONF_CLOUD_SUBJECT = "cloud_subject"  # Cognito subject id, needed to redeem the refresh token
 # Keep cloud traffic low: one call returns every unit on the account and is shared between entries.
