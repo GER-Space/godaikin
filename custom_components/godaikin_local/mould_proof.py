@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -231,7 +231,9 @@ class MouldProof:
             self._cancel_timer = None
 
     @callback
-    def _schedule(self, seconds: float, action: Callable[[datetime], Awaitable[None]] | None = None) -> None:
+    def _schedule(
+        self, seconds: float, action: Callable[[datetime], Coroutine[Any, Any, None]] | None = None
+    ) -> None:
         self._clear_timer()
         self._cancel_timer = async_call_later(self._hass, max(0.0, seconds), action or self._async_timer)
 
